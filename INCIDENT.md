@@ -1,4 +1,5 @@
 INCIDENT.md: linkwatch audit (seed 22)
+
 Fault 1: latency read as a whole number
 
 Symptom: Running python3 -m pytest on the untouched kit gave 6 failed tests and 11 passed. Each failure said ValueError: invalid literal for int() with base 10: '12.5', with similar errors for other decimal values such as '3.0' and '24.7'. The error came from line 19 of linkwatch.py.
