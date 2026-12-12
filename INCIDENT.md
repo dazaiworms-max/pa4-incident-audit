@@ -49,3 +49,13 @@ Cause: The expression uses a key name that does not exist in the matrix. YAML ac
 Fix: `.github/workflows/ci.yml`, line 23: the expression now reads `${{ matrix.python-version }}`. No other line changed.
 
 Prevent: Copy the key name from the matrix definition instead of retyping it, and add a step that prints `python --version`, so a wrong version shows up in the job log.
+
+## Fault 6: no agent for any stage in the Jenkinsfile
+
+Symptom: Found by reading the Jenkinsfile, because Jenkins is not available in this environment. Line 2 is `agent none`, but the stages Install, Test and Build image have `steps` and no `agent` of their own. Jenkins has no machine to run them on, and declarative pipelines reject a stage with no agent when the top-level agent is `none`.
+
+Cause: `agent none` at the top level means no agent is chosen for the whole pipeline, so each stage must declare its own. None of them does, so the pipeline is invalid as written.
+
+Fix: `Jenkinsfile`, line 2: `agent none` is changed to `agent any`. No other line changed.
+
+Prevent: Keep one top-level agent, or declare an agent in each stage, and run Jenkins' declarative linter on the Jenkinsfile before it is merged.
