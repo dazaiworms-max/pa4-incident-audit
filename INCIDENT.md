@@ -59,3 +59,13 @@ Cause: `agent none` at the top level means no agent is chosen for the whole pipe
 Fix: `Jenkinsfile`, line 2: `agent none` is changed to `agent any`. No other line changed.
 
 Prevent: Keep one top-level agent, or declare an agent in each stage, and run Jenkins' declarative linter on the Jenkinsfile before it is merged.
+
+## Fault 7: undefined variable app_folder in the playbook
+
+Symptom: Found by reading `ansible/site.yml`, because Ansible is not run here. Line 14 uses `{{ app_folder }}`, but `ansible/group_vars/all.yml` defines `app_dir`, not `app_folder`. The first directory task would stop with an undefined variable error for `app_folder`.
+
+Cause: The task uses a variable name that is not defined anywhere. The other tasks in the same file use `app_dir` correctly, so this is a typo.
+
+Fix: `ansible/site.yml`, line 14: `{{ app_folder }}` is changed to `{{ app_dir }}`. No other line changed.
+
+Prevent: Run `ansible-playbook --check --diff` on a test host before a real deploy. It reports undefined variables where they are used.
