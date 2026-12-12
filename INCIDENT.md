@@ -69,3 +69,13 @@ Cause: The task uses a variable name that is not defined anywhere. The other tas
 Fix: `ansible/site.yml`, line 14: `{{ app_folder }}` is changed to `{{ app_dir }}`. No other line changed.
 
 Prevent: Run `ansible-playbook --check --diff` on a test host before a real deploy. It reports undefined variables where they are used.
+
+## Fault 8: cache_valid_time written as text in the playbook
+
+Symptom: Found by reading `ansible/site.yml`, because Ansible is not run here. Line 10 is `cache_valid_time: one hour`. The apt module expects a number of seconds, so Ansible cannot convert the text "one hour" to a number and the first task fails, which stops the play.
+
+Cause: A human-readable duration was written where the module expects a whole number of seconds.
+
+Fix: `ansible/site.yml`, line 10: `cache_valid_time: 3600`, which is one hour in seconds. No other line changed.
+
+Prevent: Put a comment with the unit beside each duration (for example `# seconds`), and check the playbook with `ansible-playbook --check` on a test host before a deploy.
