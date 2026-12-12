@@ -11,7 +11,7 @@
 
     - name: Create the program folder and its data folder
       ansible.builtin.file:
-        path: "{{ app_folder }}/data"
+        path: "{{ app_dir }}/data"
         state: directory
         mode: "0755"
 
