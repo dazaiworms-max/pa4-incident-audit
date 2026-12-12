@@ -47,7 +47,7 @@ def summarize(records):
     """Count the devices, and give the uptime, the average latency of the devices that are up,
     and the sorted list of the devices that are down."""
     up = [r for r in records if r["state"] == "up"]
-    down = [r["device"] for r in records if r["state"] == "down"]
+    down = sorted(r["device"] for r in records if r["state"] == "down")
     if up:
         avg = round(sum(r["latency_ms"] for r in up) / len(up), 1)
     else:
