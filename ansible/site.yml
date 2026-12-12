@@ -7,7 +7,7 @@
         name: python3
         state: present
         update_cache: true
-        cache_valid_time: one hour
+        cache_valid_time: 3600
 
     - name: Create the program folder and its data folder
       ansible.builtin.file:
