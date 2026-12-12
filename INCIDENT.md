@@ -39,3 +39,13 @@ Cause: In YAML, a list needs a dash before each entry. The value was written as 
 Fix: `compose.yaml`: `ports` is now a list with one entry, `"8822:8822"`. No other line changed.
 
 Prevent: Run `docker compose config` in the CI test job. It parses the file and fails on a wrong shape before anything is built.
+
+## Fault 5: wrong matrix key in the GitHub Actions workflow
+
+Symptom: Found by reading `.github/workflows/ci.yml`, because GitHub Actions cannot be run here. Line 23 is `python-version: ${{ matrix.python }}`. The matrix defines `python-version` (line 16), not `python`, so the expression is empty and the Python version is not set for either matrix job.
+
+Cause: The expression uses a key name that does not exist in the matrix. YAML accepts the typo without complaint, so the file looks valid.
+
+Fix: `.github/workflows/ci.yml`, line 23: the expression now reads `${{ matrix.python-version }}`. No other line changed.
+
+Prevent: Copy the key name from the matrix definition instead of retyping it, and add a step that prints `python --version`, so a wrong version shows up in the job log.
