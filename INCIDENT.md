@@ -29,3 +29,13 @@ Cause: Docker makes an `ARG` value available only from the line where the `ARG` 
 Fix: `Dockerfile`: `ARG SEED=22` is moved above the `LABEL org.bytown.seed` line. No other line changed.
 
 Prevent: Add a step to the CI package job that runs `docker inspect` on the built image and fails if the `org.bytown.seed` label is empty.
+
+## Fault 4: ports written as a string in compose.yaml
+
+Symptom: Found by reading, because Docker is not available in this environment. Line 11 of `compose.yaml` reads `ports: "8822:8822"`, which is a single string. Compose expects `ports` to be a list of port mappings, so it would reject the file when it loads it.
+
+Cause: In YAML, a list needs a dash before each entry. The value was written as a plain string, which is the wrong form for this key.
+
+Fix: `compose.yaml`: `ports` is now a list with one entry, `"8822:8822"`. No other line changed.
+
+Prevent: Run `docker compose config` in the CI test job. It parses the file and fails on a wrong shape before anything is built.
