@@ -19,3 +19,13 @@ Cause: `summarize()` builds the down list with a list comprehension, which keeps
 Fix: `linkwatch.py`, `summarize()`: the comprehension is wrapped in `sorted()`, so the down devices are always listed alphabetically. No other file changed for this fault.
 
 Prevent: When a docstring promises an order or a format, write a test that checks it, as the existing tests do. A reviewer can then check the claim against the test.
+
+## Fault 3: LABEL uses SEED before ARG declares it
+
+Symptom: Found by reading, because Docker is not available in this environment. Line 2 of the Dockerfile sets `LABEL org.bytown.seed=$SEED`, but `ARG SEED=22` is on line 3. The image would get an empty `org.bytown.seed` label. No test checks labels, so pytest does not catch it.
+
+Cause: Docker makes an `ARG` value available only from the line where the `ARG` is written onward. The `LABEL` on line 2 is processed before the `ARG`, so `$SEED` expands to an empty string.
+
+Fix: `Dockerfile`: `ARG SEED=22` is moved above the `LABEL org.bytown.seed` line. No other line changed.
+
+Prevent: Add a step to the CI package job that runs `docker inspect` on the built image and fails if the `org.bytown.seed` label is empty.
