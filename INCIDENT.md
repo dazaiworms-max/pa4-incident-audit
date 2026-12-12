@@ -9,3 +9,13 @@ Cause: `parse_line()` converts the latency column with `int()`. The log records 
 Fix: `linkwatch.py`, `parse_line()`: `latency_ms` now uses `float(parts[3])`. No other file changed for this fault.
 
 Prevent: Keep the decimal-latency test in `tests/test_linkwatch.py` and let CI run pytest on every push and pull request, so a change back to `int()` fails the build.
+
+## Fault 2: down devices not sorted
+
+Symptom: After fault 1 was fixed, 3 tests still failed with assertion errors, for example `['sw-edge-07', 'sw-acc-03'] == ['sw-acc-03', 'sw-edge-07']`. The list of down devices came out in log order, not in sorted order.
+
+Cause: `summarize()` builds the down list with a list comprehension, which keeps the order of the log file. The docstring says the list is sorted, but there is no `sorted()` call, so the order depends on how the log happens to be written.
+
+Fix: `linkwatch.py`, `summarize()`: the comprehension is wrapped in `sorted()`, so the down devices are always listed alphabetically. No other file changed for this fault.
+
+Prevent: When a docstring promises an order or a format, write a test that checks it, as the existing tests do. A reviewer can then check the claim against the test.
