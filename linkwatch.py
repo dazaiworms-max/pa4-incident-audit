@@ -16,7 +16,7 @@ def parse_line(line):
         "time": parts[0],
         "device": parts[1],
         "state": parts[2],
-        "latency_ms": int(parts[3]),
+        "latency_ms": float(parts[3]),
     }
 
 
