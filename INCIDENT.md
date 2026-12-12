@@ -1,81 +1,80 @@
-# INCIDENT.md: linkwatch audit (seed 22)
+#INCIDENT.md: linkwatch audit (seed 22)
+##Fault 1: latency read as a whole number
 
-## Fault 1: latency read as an integer
+Symptom: Running python3 -m pytest on the untouched kit gave 6 failed tests and 11 passed. Each failure said ValueError: invalid literal for int() with base 10: '12.5', with similar errors for other decimal values such as '3.0' and '24.7'. The error came from line 19 of linkwatch.py.
 
-Symptom: Running `python3 -m pytest` on the untouched kit gave 6 failed and 11 passed. Each failure was `ValueError: invalid literal for int() with base 10: '12.5'` (also `'3.0'` and `'24.7'`), raised from `linkwatch.py` line 19 inside `parse_line()`.
+Cause: The log records latency with a decimal point, such as 12.5. The code used int() to read the number, and int() only accepts whole numbers. Every line with a decimal point crashed the program, so no summary could be made.
 
-Cause: `parse_line()` converts the latency column with `int()`. The log records latency with decimals, such as 12.5 ms, and `int()` cannot read a decimal string. Every line with a decimal latency raises an error, and `read_log()` stops at the first one, so every summary request fails.
+Fix: In linkwatch.py, the code now uses float() instead of int(), which accepts decimal numbers. No other file changed for this fault.
 
-Fix: `linkwatch.py`, `parse_line()`: `latency_ms` now uses `float(parts[3])`. No other file changed for this fault.
+Prevent: Keep the test that uses a decimal latency value, and run pytest in CI on every push, so changing back to int() makes the build fail.
 
-Prevent: Keep the decimal-latency test in `tests/test_linkwatch.py` and let CI run pytest on every push and pull request, so a change back to `int()` fails the build.
+##Fault 2: down devices not in alphabetical order
 
-## Fault 2: down devices not sorted
+Symptom: After fault 1 was fixed, 3 tests still failed. The list of down devices came out as ['sw-edge-07', 'sw-acc-03'], but the test expected ['sw-acc-03', 'sw-edge-07'].
 
-Symptom: After fault 1 was fixed, 3 tests still failed with assertion errors, for example `['sw-edge-07', 'sw-acc-03'] == ['sw-acc-03', 'sw-edge-07']`. The list of down devices came out in log order, not in sorted order.
+Cause: The code lists down devices in the same order they appear in the log file. The description of the function says the list should be sorted, but the code never sorted it.
 
-Cause: `summarize()` builds the down list with a list comprehension, which keeps the order of the log file. The docstring says the list is sorted, but there is no `sorted()` call, so the order depends on how the log happens to be written.
+Fix: In linkwatch.py, the list is now sorted, so the down devices always appear in alphabetical order. No other file changed for this fault.
 
-Fix: `linkwatch.py`, `summarize()`: the comprehension is wrapped in `sorted()`, so the down devices are always listed alphabetically. No other file changed for this fault.
+Prevent: When a description says the output should be in a certain order, write a test that checks it, as the existing tests do.
 
-Prevent: When a docstring promises an order or a format, write a test that checks it, as the existing tests do. A reviewer can then check the claim against the test.
+##Fault 3: SEED used before it is set in the Dockerfile
 
-## Fault 3: LABEL uses SEED before ARG declares it
+Symptom: Found by reading the file, because Docker isn't available here. Line 2 of the Dockerfile sets the label org.bytown.seed to $SEED, but line 3 is where SEED gets its value of 22. The label would be blank. No test checks labels, so pytest doesn't catch it.
 
-Symptom: Found by reading, because Docker is not available in this environment. Line 2 of the Dockerfile sets `LABEL org.bytown.seed=$SEED`, but `ARG SEED=22` is on line 3. The image would get an empty `org.bytown.seed` label. No test checks labels, so pytest does not catch it.
+Cause: Docker only knows a variable's value from the line where the variable is set onward. Line 2 runs before line 3, so $SEED has no value and the label ends up empty.
 
-Cause: Docker makes an `ARG` value available only from the line where the `ARG` is written onward. The `LABEL` on line 2 is processed before the `ARG`, so `$SEED` expands to an empty string.
+Fix: In the Dockerfile, the line that sets SEED now comes first, above the label. No other line changed.
 
-Fix: `Dockerfile`: `ARG SEED=22` is moved above the `LABEL org.bytown.seed` line. No other line changed.
+Prevent: Add a step to the CI package job that runs docker inspect on the built image and fails if the org.bytown.seed label is blank.
 
-Prevent: Add a step to the CI package job that runs `docker inspect` on the built image and fails if the `org.bytown.seed` label is empty.
+##Fault 4: ports written as text in compose.yaml
 
-## Fault 4: ports written as a string in compose.yaml
+Symptom: Found by reading the file, because Docker isn't available here. Line 11 of compose.yaml reads ports: "8822:8822". That is written as plain text, but Compose needs a list of ports, so it would reject the file.
 
-Symptom: Found by reading, because Docker is not available in this environment. Line 11 of `compose.yaml` reads `ports: "8822:8822"`, which is a single string. Compose expects `ports` to be a list of port mappings, so it would reject the file when it loads it.
+Cause: In this file format, a list needs a dash in front of each item. The ports setting had no dash, so Compose sees text where it expects a list.
 
-Cause: In YAML, a list needs a dash before each entry. The value was written as a plain string, which is the wrong form for this key.
+Fix: In compose.yaml, the port is now a list item with a dash in front of it: - "8822:8822". No other line changed.
 
-Fix: `compose.yaml`: `ports` is now a list with one entry, `"8822:8822"`. No other line changed.
+Prevent: Run docker compose config in the CI test job. It checks the file's format and fails before anything is built.
 
-Prevent: Run `docker compose config` in the CI test job. It parses the file and fails on a wrong shape before anything is built.
+##Fault 5: wrong name in the CI matrix
 
-## Fault 5: wrong matrix key in the GitHub Actions workflow
+Symptom: Found by reading .github/workflows/ci.yml, because GitHub Actions can't run here. Line 23 uses ${{ matrix.python }}, but the matrix defines python-version on line 16. The name python doesn't exist, so the Python version comes out blank.
 
-Symptom: Found by reading `.github/workflows/ci.yml`, because GitHub Actions cannot be run here. Line 23 is `python-version: ${{ matrix.python }}`. The matrix defines `python-version` (line 16), not `python`, so the expression is empty and the Python version is not set for either matrix job.
+Cause: The workflow asks for a name that isn't defined. YAML doesn't flag the mistake, so the file looks correct.
 
-Cause: The expression uses a key name that does not exist in the matrix. YAML accepts the typo without complaint, so the file looks valid.
+Fix: In ci.yml, line 23 now uses ${{ matrix.python-version }}, the name that is defined. No other line changed.
 
-Fix: `.github/workflows/ci.yml`, line 23: the expression now reads `${{ matrix.python-version }}`. No other line changed.
+Prevent: Copy the name from the matrix instead of retyping it, and add a step that prints the Python version, so a wrong version shows up in the job log.
 
-Prevent: Copy the key name from the matrix definition instead of retyping it, and add a step that prints `python --version`, so a wrong version shows up in the job log.
+##Fault 6: no machine set for the Jenkins stages
 
-## Fault 6: no agent for any stage in the Jenkinsfile
+Symptom: Found by reading the Jenkinsfile, because Jenkins isn't available here. Line 2 says agent none, which means no machine is chosen for the pipeline as a whole. None of the stages (Install, Test, Build image) chooses a machine either, so Jenkins has nowhere to run them.
 
-Symptom: Found by reading the Jenkinsfile, because Jenkins is not available in this environment. Line 2 is `agent none`, but the stages Install, Test and Build image have `steps` and no `agent` of their own. Jenkins has no machine to run them on, and declarative pipelines reject a stage with no agent when the top-level agent is `none`.
+Cause: With agent none at the top, every stage has to choose its own machine. None of them did, so the pipeline isn't valid as written.
 
-Cause: `agent none` at the top level means no agent is chosen for the whole pipeline, so each stage must declare its own. None of them does, so the pipeline is invalid as written.
+Fix: In the Jenkinsfile, line 2 now says agent any, so any available machine runs the pipeline. No other line changed.
 
-Fix: `Jenkinsfile`, line 2: `agent none` is changed to `agent any`. No other line changed.
+Prevent: Keep one machine setting at the top, or set one on each stage, and run Jenkins' built-in syntax check on the Jenkinsfile before merging.
 
-Prevent: Keep one top-level agent, or declare an agent in each stage, and run Jenkins' declarative linter on the Jenkinsfile before it is merged.
+##Fault 7: wrong variable name in the playbook
 
-## Fault 7: undefined variable app_folder in the playbook
+Symptom: Found by reading ansible/site.yml, because Ansible isn't run here. Line 14 uses {{ app_folder }}, but the variable file defines app_dir. Ansible would stop at that task because it can't find app_folder.
 
-Symptom: Found by reading `ansible/site.yml`, because Ansible is not run here. Line 14 uses `{{ app_folder }}`, but `ansible/group_vars/all.yml` defines `app_dir`, not `app_folder`. The first directory task would stop with an undefined variable error for `app_folder`.
+Cause: The task uses a variable name that doesn't exist. The other tasks in the same file use app_dir correctly, so this is a typo.
 
-Cause: The task uses a variable name that is not defined anywhere. The other tasks in the same file use `app_dir` correctly, so this is a typo.
+Fix: In ansible/site.yml, line 14 now uses {{ app_dir }}. No other line changed.
 
-Fix: `ansible/site.yml`, line 14: `{{ app_folder }}` is changed to `{{ app_dir }}`. No other line changed.
+Prevent: Run ansible-playbook --check --diff on a test server before a real deploy. It reports missing variables when it reaches them.
 
-Prevent: Run `ansible-playbook --check --diff` on a test host before a real deploy. It reports undefined variables where they are used.
+##Fault 8: cache time written as words in the playbook
 
-## Fault 8: cache_valid_time written as text in the playbook
+Symptom: Found by reading ansible/site.yml, because Ansible isn't run here. Line 10 says cache_valid_time: one hour. The apt tool needs a number of seconds, so Ansible can't read "one hour" as a number and stops the play at that task.
 
-Symptom: Found by reading `ansible/site.yml`, because Ansible is not run here. Line 10 is `cache_valid_time: one hour`. The apt module expects a number of seconds, so Ansible cannot convert the text "one hour" to a number and the first task fails, which stops the play.
+Cause: A time was written as words, but the tool expects a plain number of seconds.
 
-Cause: A human-readable duration was written where the module expects a whole number of seconds.
+Fix: In ansible/site.yml, line 10 now says cache_valid_time: 3600, which is one hour in seconds. No other line changed.
 
-Fix: `ansible/site.yml`, line 10: `cache_valid_time: 3600`, which is one hour in seconds. No other line changed.
-
-Prevent: Put a comment with the unit beside each duration (for example `# seconds`), and check the playbook with `ansible-playbook --check` on a test host before a deploy.
+Prevent: Add a comment beside each time value that gives the unit, such as # seconds, and run ansible-playbook --check on a test server before a deploy
